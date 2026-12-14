@@ -496,11 +496,7 @@ public class MainActivity extends Activity {
         showItems();
     }
 
-    private void addLink(String title, String description, String url) {
-        addLink(title, description, url, "directory");
-    }
-
-    private void addLink(String title, String description, String url, String kind) {
+    private void addLink(int position, String title, String description, String url, String kind) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(bg(Color.WHITE));
@@ -509,6 +505,8 @@ public class MainActivity extends Activity {
         outer.setMargins(0,dp(4),0,dp(8));
         list.addView(card,outer);
         TextView t=text(title+"\n"+UiLanguage.tr(this,description),16,false);
+        // Number only the translated display text, never the saved key or detail title.
+        t.setText(position + ". " + t.getText());
         card.addView(t);
         t.setOnClickListener(v->openChallenge(title,url,kind));
         LinearLayout modelRow=new LinearLayout(this);
@@ -599,6 +597,7 @@ public class MainActivity extends Activity {
         modelRow.addView(picker,new LinearLayout.LayoutParams(0,dp(48),1));
         card.addView(modelRow);
         Button open=button("Open challenge");
+        open.setContentDescription(open.getText() + " " + position + ": " + title);
         card.addView(open,new LinearLayout.LayoutParams(-1,dp(42)));
         open.setOnClickListener(v->openChallenge(title,url,kind));
     }
@@ -615,6 +614,23 @@ public class MainActivity extends Activity {
                 +"\n"+UiLanguage.challengeSummary(this,item), item.url, item.kind));
     }
 
+    private void addFilterResetIfNeeded() {
+        if (!"Challenges".equals(section)) return;
+        int allRecords = ResearchCatalog.AVAILABILITY_FILTERS.length - 1;
+        if (search.length() == 0 && sourcePicker.getSelectedItemPosition() == 0
+                && availabilityPicker.getSelectedItemPosition() == allRecords) return;
+
+        Button reset = button("All records");
+        reset.setOnClickListener(v -> {
+            currentPage = 0;
+            sourcePicker.setSelection(0);
+            availabilityPicker.setSelection(allRecords);
+            // The search watcher redraws the catalog, including spinner-only resets.
+            search.setText("");
+        });
+        list.addView(reset);
+    }
+
     private void displayPage(List<ResultRow> rows) {
         displayedRows.clear();displayedRows.addAll(rows);
         int total=rows.size();
@@ -623,6 +639,7 @@ public class MainActivity extends Activity {
         currentPage=Math.max(0,Math.min(currentPage,pageCount-1));
         if(total==0) {
             list.addView(text("No matching challenges. Change the filters or refresh.",15,false));
+            addFilterResetIfNeeded();
             return;
         }
         int start=currentPage * ResearchCatalog.PAGE_SIZE;
@@ -633,7 +650,7 @@ public class MainActivity extends Activity {
         list.addView(summary);
         for (int i=start; i<end; i++) {
             ResultRow row=rows.get(i);
-            addLink(row.title,row.description,row.url,row.kind);
+            addLink(i + 1,row.title,row.description,row.url,row.kind);
         }
         LinearLayout nav=new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);

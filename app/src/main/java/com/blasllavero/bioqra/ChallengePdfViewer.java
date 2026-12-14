@@ -29,7 +29,7 @@ public final class ChallengePdfViewer {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(activity,8),0,dp(activity,8),dp(activity,8));
         TextView label=new TextView(activity);
-        label.setGravity(Gravity.CENTER);label.setText("Loading PDF...");
+        label.setGravity(Gravity.CENTER);label.setText(UiLanguage.tr(activity,"Loading PDF..."));
         layout.addView(label,new LinearLayout.LayoutParams(-1,dp(activity,40)));
         ImageView image=new ImageView(activity);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -59,12 +59,12 @@ public final class ChallengePdfViewer {
             .create();
         ExecutorService executor=Executors.newSingleThreadExecutor();
         AtomicInteger version=new AtomicInteger(0);
-        int[] selected={0}, total={0};
+        PdfNavigation navigation=new PdfNavigation();
         Bitmap[] visible={null};
         boolean[] closed={false};
         boolean[] evidenceLink={false};
         image.setOnTouchListener((v,event)->{
-            if(!evidenceLink[0]||selected[0]!=0||image.getDrawable()==null)return false;
+            if(!evidenceLink[0]||navigation.current()!=0||image.getDrawable()==null)return false;
             android.graphics.Matrix inverse=new android.graphics.Matrix();
             if(!image.getImageMatrix().invert(inverse))return false;
             float[] point={event.getX()-image.getPaddingLeft(),event.getY()-image.getPaddingTop()};
@@ -81,15 +81,19 @@ public final class ChallengePdfViewer {
             return true;
         });
         class Navigator {
+            void updateButtons(){
+                previous.setEnabled(navigation.previousEnabled());
+                next.setEnabled(navigation.nextEnabled());
+            }
             void openPage(int index){
-                if(closed[0]||index<0||(total[0]>0&&index>=total[0]))return;
+                if(closed[0]||!navigation.begin(index))return;
                 int request=version.incrementAndGet();
-                previous.setEnabled(false);next.setEnabled(false);
+                updateButtons();
                 label.setText(UiLanguage.tr(activity,"Loading PDF..."));
                 executor.execute(()->{
                     Bitmap rendered=null;
                     int pages=0;
-                    String error=null;
+                    Exception error=null;
                     try(ParcelFileDescriptor fd=SecurePdfAccess.open(activity,uri,tree,result);
                         PdfRenderer renderer=new PdfRenderer(fd)){
                         pages=renderer.getPageCount();
@@ -108,7 +112,7 @@ public final class ChallengePdfViewer {
                             rendered.eraseColor(Color.WHITE);
                             page.render(rendered,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                         }
-                    }catch(Exception ex){error=ex.getMessage();}
+                    }catch(Exception ex){error=ex;}
                     boolean linked=false;
                     if(index==0 && error==null){
                         try(ParcelFileDescriptor fd=SecurePdfAccess.open(activity,uri,tree,result);
@@ -130,34 +134,33 @@ public final class ChallengePdfViewer {
                     }
                     final boolean hasEvidenceLink=linked;
                     final Bitmap output=rendered;
-                    final String failure=error;
+                    final Exception failure=error;
                     final int count=pages;
                     activity.runOnUiThread(()->{
                         if(closed[0]||!dialog.isShowing()||request!=version.get()){
                             if(output!=null)output.recycle();
                             return;
                         }
+                        navigation.finish(index,count,failure);
+                        updateButtons();
                         if(failure!=null){
-                            label.setText(UiLanguage.tr(activity,"Could not display PDF")+": "+failure);
+                            label.setText(UiLanguage.tr(activity,"Could not display PDF"));
                             if(output!=null)output.recycle();
                             return;
                         }
                         image.setImageBitmap(output);
                         Bitmap old=visible[0];visible[0]=output;
                         if(old!=null)old.recycle();
-                        total[0]=count;selected[0]=index;
                         evidenceLink[0]=hasEvidenceLink;
                         label.setText(UiLanguage.tr(activity,"Page")+" "+(index+1)+" / "+count);
-                        previous.setEnabled(index>0);
-                        next.setEnabled(index+1<count);
                         scroller.scrollTo(0,0);
                     });
                 });
             }
         }
         Navigator navigator=new Navigator();
-        previous.setOnClickListener(v->navigator.openPage(selected[0]-1));
-        next.setOnClickListener(v->navigator.openPage(selected[0]+1));
+        previous.setOnClickListener(v->navigator.openPage(navigation.current()-1));
+        next.setOnClickListener(v->navigator.openPage(navigation.current()+1));
         dialog.setOnDismissListener(d->{
             closed[0]=true;version.incrementAndGet();executor.shutdownNow();
             image.setImageDrawable(null);
