@@ -644,8 +644,9 @@ public class MainActivity extends Activity {
         }
         int start=currentPage * ResearchCatalog.PAGE_SIZE;
         int end=Math.min(total,start + ResearchCatalog.PAGE_SIZE);
-        TextView summary=text("Showing "+(start+1)+"–"+end+" of "+total+
-                " · Page "+(currentPage+1)+" / "+pageCount,14,true);
+        String of=UiLanguage.tr(this," of ");
+        TextView summary=text(UiLanguage.tr(this,"Showing ")+(start+1)+"–"+end+of+total+
+                " · "+UiLanguage.tr(this,"Page")+" "+(currentPage+1)+of+pageCount,14,true);
         summary.setPadding(0,dp(8),0,dp(12));
         list.addView(summary);
         for (int i=start; i<end; i++) {
