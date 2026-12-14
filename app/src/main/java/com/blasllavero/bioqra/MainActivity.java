@@ -685,7 +685,7 @@ public class MainActivity extends Activity {
         heading.setText(UiLanguage.tr(this,section));
         List<ResultRow> rows=new ArrayList<>();
         if (section.equals("Challenges")) {
-            String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            String query=CatalogSearch.key(search.getText().toString());
             int sourceIndex=sourcePicker.getSelectedItemPosition();
             String source=sourceIndex>=0 && sourceIndex<ResearchCatalog.FILTERS.length
                     ?ResearchCatalog.FILTERS[sourceIndex]:"All sources";
@@ -698,7 +698,7 @@ public class MainActivity extends Activity {
             if (availability.equals("Educational exercises") || availability.equals("All records")) {
                 if (source.equals("All sources") || source.equals(ResearchCatalog.ROSALIND)) {
                     for (Challenge challenge:challenges) {
-                        String haystack=(challenge.title+" "+challenge.id+" Rosalind").toLowerCase(Locale.ROOT);
+                        String haystack=CatalogSearch.key(challenge.title+" "+challenge.id+" Rosalind");
                         if(haystack.contains(query)) rows.add(new ResultRow(challenge.title,
                                 "Rosalind · "+UiLanguage.tr(this,"Educational exercise")+" · "+challenge.id.toUpperCase(Locale.ROOT),
                                 challenge.url, "educational"));
@@ -707,8 +707,7 @@ public class MainActivity extends Activity {
             }
             for(ResearchCatalog.Item item:researchItems) {
                 if(!source.equals("All sources") && !source.equals(item.source)) continue;
-                String haystack=(item.title+" "+item.source+" "+item.summary+" "+item.topic)
-                        .toLowerCase(Locale.ROOT);
+                String haystack=CatalogSearch.key(item.title+" "+item.source+" "+item.summary+" "+item.topic);
                 if(!haystack.contains(query)) continue;
                 String state=item.availability();
                 boolean include=false;
