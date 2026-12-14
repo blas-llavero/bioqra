@@ -615,6 +615,23 @@ public class MainActivity extends Activity {
                 +"\n"+UiLanguage.challengeSummary(this,item), item.url, item.kind));
     }
 
+    private void addFilterResetIfNeeded() {
+        if (!"Challenges".equals(section)) return;
+        int allRecords = ResearchCatalog.AVAILABILITY_FILTERS.length - 1;
+        if (search.length() == 0 && sourcePicker.getSelectedItemPosition() == 0
+                && availabilityPicker.getSelectedItemPosition() == allRecords) return;
+
+        Button reset = button("All records");
+        reset.setOnClickListener(v -> {
+            currentPage = 0;
+            sourcePicker.setSelection(0);
+            availabilityPicker.setSelection(allRecords);
+            // The search watcher redraws the catalog, including spinner-only resets.
+            search.setText("");
+        });
+        list.addView(reset);
+    }
+
     private void displayPage(List<ResultRow> rows) {
         displayedRows.clear();displayedRows.addAll(rows);
         int total=rows.size();
@@ -623,6 +640,7 @@ public class MainActivity extends Activity {
         currentPage=Math.max(0,Math.min(currentPage,pageCount-1));
         if(total==0) {
             list.addView(text("No matching challenges. Change the filters or refresh.",15,false));
+            addFilterResetIfNeeded();
             return;
         }
         int start=currentPage * ResearchCatalog.PAGE_SIZE;
