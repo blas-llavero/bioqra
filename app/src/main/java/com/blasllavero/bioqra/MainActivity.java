@@ -496,11 +496,7 @@ public class MainActivity extends Activity {
         showItems();
     }
 
-    private void addLink(String title, String description, String url) {
-        addLink(title, description, url, "directory");
-    }
-
-    private void addLink(String title, String description, String url, String kind) {
+    private void addLink(int position, String title, String description, String url, String kind) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(bg(Color.WHITE));
@@ -509,6 +505,8 @@ public class MainActivity extends Activity {
         outer.setMargins(0,dp(4),0,dp(8));
         list.addView(card,outer);
         TextView t=text(title+"\n"+UiLanguage.tr(this,description),16,false);
+        // Number only the translated display text, never the saved key or detail title.
+        t.setText(position + ". " + t.getText());
         card.addView(t);
         t.setOnClickListener(v->openChallenge(title,url,kind));
         LinearLayout modelRow=new LinearLayout(this);
@@ -599,6 +597,7 @@ public class MainActivity extends Activity {
         modelRow.addView(picker,new LinearLayout.LayoutParams(0,dp(48),1));
         card.addView(modelRow);
         Button open=button("Open challenge");
+        open.setContentDescription(open.getText() + " " + position + ": " + title);
         card.addView(open,new LinearLayout.LayoutParams(-1,dp(42)));
         open.setOnClickListener(v->openChallenge(title,url,kind));
     }
@@ -633,7 +632,7 @@ public class MainActivity extends Activity {
         list.addView(summary);
         for (int i=start; i<end; i++) {
             ResultRow row=rows.get(i);
-            addLink(row.title,row.description,row.url,row.kind);
+            addLink(i + 1,row.title,row.description,row.url,row.kind);
         }
         LinearLayout nav=new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
