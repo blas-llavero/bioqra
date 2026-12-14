@@ -649,6 +649,13 @@ public class MainActivity extends Activity {
                 " · "+UiLanguage.tr(this,"Page")+" "+(currentPage+1)+of+pageCount,14,true);
         summary.setPadding(0,dp(8),0,dp(12));
         list.addView(summary);
+        if (pageCount > 2) {
+            LinearLayout jumps = new LinearLayout(this);
+            jumps.setOrientation(LinearLayout.HORIZONTAL);
+            addPageJump(jumps, 0);
+            addPageJump(jumps, pageCount - 1);
+            list.addView(jumps);
+        }
         for (int i=start; i<end; i++) {
             ResultRow row=rows.get(i);
             addLink(i + 1,row.title,row.description,row.url,row.kind);
@@ -671,6 +678,21 @@ public class MainActivity extends Activity {
         prev.setOnClickListener(v -> { currentPage--; showItems(); scrollToResults(); });
         next.setOnClickListener(v -> { currentPage++; showItems(); scrollToResults(); });
         list.addView(nav);
+    }
+
+    private void addPageJump(LinearLayout jumps, int target) {
+        Button jump = button(UiLanguage.tr(this, "Page") + " " + (target + 1));
+        jump.setEnabled(currentPage != target);
+        jump.setAlpha(jump.isEnabled() ? 1f : 0.45f);
+        jump.setOnClickListener(v -> {
+            currentPage = target;
+            showItems();
+            scrollToResults();
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        params.setMargins(dp(4), 0, dp(4), dp(8));
+        jumps.addView(jump, params);
     }
 
     private void scrollToResults() {
