@@ -94,14 +94,15 @@ jobs:
             Bundle out=new Bundle();
             try{
              Context ctx=getTargetContext();
-             try(PdfDocument doc=new PdfDocument();FileOutputStream stream=new FileOutputStream(new File(ctx.getCacheDir(),"ABC.pdf"))){
+             PdfDocument doc=new PdfDocument();
+             try(FileOutputStream stream=new FileOutputStream(new File(ctx.getCacheDir(),"ABC.pdf"))){
               for(int i=0;i<3;i++){
                PdfDocument.Page p=doc.startPage(new PdfDocument.PageInfo.Builder(250,300,i+1).create());
                p.getCanvas().drawColor(colors[i]);p.getCanvas().drawText("ABC".substring(i,i+1),100,150,new Paint());
                doc.finishPage(p);
               }
               doc.writeTo(stream);
-             }
+             }finally{doc.close();}
              Activity host=startActivitySync(new Intent(ctx,Host.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
              Runnable open=()->ChallengePdfViewer.show(host,Uri.EMPTY,null,null);
              runOnMainSync(open);expect("Page 1 / 3",0);
