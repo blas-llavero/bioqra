@@ -29,8 +29,14 @@ public final class ChallengePdfViewer {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(dp(activity,8),0,dp(activity,8),dp(activity,8));
         TextView label=new TextView(activity);
+        label.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        label.setMinimumHeight(dp(activity,40));
         label.setGravity(Gravity.CENTER);label.setText(UiLanguage.tr(activity,"Loading PDF..."));
-        layout.addView(label,new LinearLayout.LayoutParams(-1,dp(activity,40)));
+        layout.addView(label,new LinearLayout.LayoutParams(-1,-2));
+        Button retry=new Button(activity);
+        retry.setAllCaps(false);
+        retry.setVisibility(android.view.View.GONE);
+        layout.addView(retry,new LinearLayout.LayoutParams(-1,-2));
         ImageView image=new ImageView(activity);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setAdjustViewBounds(true);
@@ -87,6 +93,7 @@ public final class ChallengePdfViewer {
             }
             void openPage(int index){
                 if(closed[0]||!navigation.begin(index))return;
+                retry.setVisibility(android.view.View.GONE);
                 int request=version.incrementAndGet();
                 updateButtons();
                 label.setText(UiLanguage.tr(activity,"Loading PDF..."));
@@ -144,7 +151,12 @@ public final class ChallengePdfViewer {
                         navigation.finish(index,count,failure);
                         updateButtons();
                         if(failure!=null){
-                            label.setText(UiLanguage.tr(activity,"Could not display PDF"));
+                            String page=UiLanguage.tr(activity,"Page")+" "+(index+1);
+                            String action=UiLanguage.tr(activity,"Retry")+" · "+page;
+                            retry.setText(action);
+                            retry.setOnClickListener(v->openPage(index));
+                            retry.setVisibility(android.view.View.VISIBLE);
+                            label.setText(UiLanguage.tr(activity,"Could not display PDF")+" · "+action);
                             if(output!=null)output.recycle();
                             return;
                         }

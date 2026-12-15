@@ -264,6 +264,7 @@ public final class UiLanguage {
         add("Close","Tanca","Cerrar");
         add("Page","Pàgina","Página");
         add("Loading PDF...","S’està carregant el PDF...","Cargando PDF...");
+        add("Retry","Torna-ho a provar","Reintentar");
         add("Could not display PDF","No es pot mostrar el PDF","No se puede mostrar el PDF");
         add("Research funding opportunity · Not a programming contest","Finançament de recerca · No és un concurs de programació","Financiación de investigación · No es un concurso de programación");
         add("Challenge","Repte","Reto");
