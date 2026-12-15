@@ -650,6 +650,7 @@ public class MainActivity extends Activity {
         String of=UiLanguage.tr(this," of ");
         TextView summary=text(UiLanguage.tr(this,"Showing ")+(start+1)+"–"+end+of+total+
                 " · "+UiLanguage.tr(this,"Page")+" "+(currentPage+1)+of+pageCount,14,true);
+        if (Build.VERSION.SDK_INT >= 28) summary.setAccessibilityHeading(true);
         summary.setPadding(0,dp(8),0,dp(12));
         list.addView(summary);
         if (pageCount > 2) {
