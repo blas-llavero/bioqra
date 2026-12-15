@@ -1,0 +1,201 @@
+name: Android offline PDF viewer recovery
+on:
+  push:
+    branches: ['dot/bioqra-viewer-4205261']
+    paths: ['.github/workflows/viewer-offline.yml']
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - name: Require runner KVM
+        run: |
+          set -eu
+          test -c /dev/kvm || { echo "::error::Runner has no KVM device"; exit 1; }
+          if ! test -w /dev/kvm; then
+            echo "KERNEL==\"kvm\", GROUP=\"$(id -gn)\", MODE=\"0660\", OPTIONS+=\"static_node=kvm\"" | sudo tee /etc/udev/rules.d/99-kvm-runner.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo udevadm settle
+          fi
+          test -w /dev/kvm || { echo "::error::Runner cannot access KVM"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /app/src/main/java/com/blasllavero/bioqra/ChallengePdfViewer.java
+            /app/src/main/java/com/blasllavero/bioqra/PdfNavigation.java
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile only the PDF viewer and synthetic fixture
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-34' 'build-tools;35.0.0'
+          android="$ANDROID_HOME/platforms/android-34/android.jar"
+          mkdir "$RUNNER_TEMP/classes"
+          src=app/src/main/java/com/blasllavero/bioqra
+          test "$(git hash-object "$src/ChallengePdfViewer.java")" = cc0dad193d88f2b329198e872a27b73ba3783d46
+          test "$(git hash-object "$src/PdfNavigation.java")" = e7df41b93a32848a491855ac0a55a69da3aa12fb
+          # Keep the real renderer and listeners; omit unrelated external-link inspection.
+          sed '/if(index==0 && error==null){/,/^                    }$/d; /dialog.show();/a\        ViewerCheck.hook(dialog,label,previous,next,image);' "$src/ChallengePdfViewer.java" > "$RUNNER_TEMP/ChallengePdfViewer.java"
+          cp "$src/PdfNavigation.java" "$RUNNER_TEMP/"
+          cat > "$RUNNER_TEMP/ViewerCheck.java" <<'JAVA'
+          package com.blasllavero.bioqra;
+          import android.app.*;
+          import android.content.*;
+          import android.net.Uri;
+          import android.os.*;
+          import android.graphics.*;
+          import android.graphics.drawable.BitmapDrawable;
+          import android.graphics.pdf.PdfDocument;
+          import android.widget.*;
+          import java.io.*;
+          class UiLanguage {static String tr(Context c,String key){return key;}}
+          class AiPreferences {static class SavedResult{}}
+          class ProjectEvidenceViewer {static void show(Activity a,AiPreferences.SavedResult r){throw new AssertionError();}}
+          class SecurePdfAccess {
+           static volatile boolean fault;
+           static ParcelFileDescriptor open(Activity a,Uri u,Uri t,AiPreferences.SavedResult r)throws IOException{
+            if(fault){fault=false;throw new IOException("Synthetic read failure");}
+            return ParcelFileDescriptor.open(new File(a.getCacheDir(),"ABC.pdf"),ParcelFileDescriptor.MODE_READ_ONLY);
+           }
+          }
+          public class ViewerCheck extends Instrumentation {
+           public static class Host extends Activity {}
+           static AlertDialog dialog; static TextView label; static Button prev,next; static ImageView image;
+           static void hook(AlertDialog d,TextView l,Button p,Button n,ImageView i){dialog=d;label=l;prev=p;next=n;image=i;}
+           static void check(boolean b){if(!b)throw new AssertionError();}
+           public void onCreate(Bundle b){super.onCreate(b);start();}
+           int[] colors={Color.RED,Color.GREEN,Color.BLUE};
+           void expect(String title,int index)throws Exception{
+            for(int tries=0;tries<100;tries++){
+             boolean[] done={false};
+             runOnMainSync(()->{
+              if(!title.contentEquals(label.getText()))return;
+              if(prev.isEnabled()!=(index>0)||next.isEnabled()!=(index<2))return;
+              Bitmap bm=((BitmapDrawable)image.getDrawable()).getBitmap();
+              done[0]=bm.getPixel(40,40)==colors[index] && dialog.isShowing();
+             });
+             if(done[0])return;
+             Thread.sleep(60);
+            }
+            throw new AssertionError("Expected "+title);
+           }
+           void click(boolean forward){runOnMainSync(()->{(forward?next:prev).performClick();});}
+           public void onStart(){
+            Bundle out=new Bundle();
+            try{
+             Context ctx=getTargetContext();
+             try(PdfDocument doc=new PdfDocument();FileOutputStream stream=new FileOutputStream(new File(ctx.getCacheDir(),"ABC.pdf"))){
+              for(int i=0;i<3;i++){
+               PdfDocument.Page p=doc.startPage(new PdfDocument.PageInfo.Builder(250,300,i+1).create());
+               p.getCanvas().drawColor(colors[i]);p.getCanvas().drawText("ABC".substring(i,i+1),100,150,new Paint());
+               doc.finishPage(p);
+              }
+              doc.writeTo(stream);
+             }
+             Activity host=startActivitySync(new Intent(ctx,Host.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+             Runnable open=()->ChallengePdfViewer.show(host,Uri.EMPTY,null,null);
+             runOnMainSync(open);expect("Page 1 / 3",0);
+             click(true);expect("Page 2 / 3",1);
+             SecurePdfAccess.fault=true;click(true);expect("Could not display PDF",1);
+             click(true);expect("Page 3 / 3",2);
+             click(false);expect("Page 2 / 3",1);
+             runOnMainSync(()->dialog.dismiss());waitForIdleSync();
+             check(image.getDrawable()==null);
+             runOnMainSync(open);expect("Page 1 / 3",0);
+             runOnMainSync(()->{dialog.dismiss();host.finish();});
+             out.putString("result","VIEWER_OK A B error-stays-B retry-C B close reopen-A");finish(-1,out);
+            }catch(Throwable t){out.putString("failure",t.toString());finish(0,out);}
+           }
+          }
+          JAVA
+          javac --release 8 -encoding UTF-8 -proc:none -cp "$android" -d "$RUNNER_TEMP/classes" "$RUNNER_TEMP"/{ChallengePdfViewer,PdfNavigation,ViewerCheck}.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 34 --lib "$android" --output "$RUNNER_TEMP/pdf.jar" "$RUNNER_TEMP/classes"/com/blasllavero/bioqra/*.class
+          cd "$RUNNER_TEMP"
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.viewercheck">
+            <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="34"/>
+            <application android:hasCode="true"><activity android:name="com.blasllavero.bioqra.ViewerCheck$Host" android:exported="false"/></application>
+            <instrumentation android:name="com.blasllavero.bioqra.ViewerCheck" android:targetPackage="org.example.viewercheck"/>
+          </manifest>
+          EOF
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/aapt2" link -I "$android" --manifest AndroidManifest.xml -o unsigned.apk
+          unzip -q pdf.jar classes.dex
+          zip -q unsigned.apk classes.dex
+          "$bt/zipalign" 4 unsigned.apk aligned.apk
+          keytool -genkeypair -alias disposable -keystore temp.p12 -storepass disposable -keyalg RSA -validity 1 -dname CN=Disposable
+          "$bt/apksigner" sign --ks temp.p12 --ks-pass pass:disposable --out smoke.apk aligned.apk
+      - name: Install Android 34 AOSP emulator
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          image='system-images;android-34;default;x86_64'
+          sdkmanager 'emulator' 'platform-tools' "$image"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/pdf-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n smoke -k "$image"
+          test -s "$ANDROID_AVD_HOME/smoke.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx smoke
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+      - name: Verify Android PDF viewer offline
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          export ANDROID_SERIAL=emulator-5554
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" @smoke -port 5554 -accel on -gpu swiftshader -no-window -no-audio -no-snapshot -no-boot-anim -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..75}; do
+            kill -0 "$pid" || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 || { echo "::error::Boot timed out"; exit 1; }
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          # Only modify the disposable AOSP guest. Never rely on airplane mode alone.
+          adb root
+          timeout 25 adb wait-for-device
+          test "$(adb shell id -u | tr -d '\r')" = 0
+          for fw in iptables ip6tables; do
+            adb shell "$fw -w 5 -I OUTPUT 1 -j DROP"
+            adb shell "$fw -w 5 -I OUTPUT 1 -o lo -j ACCEPT"
+          done
+          assert_offline() {
+            test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            for fw in iptables ip6tables; do
+              rules="$(adb shell "$fw -w 5 -S OUTPUT" | tr -d '\r')"
+              first="$(sed -n '/^-A OUTPUT /p' <<< "$rules" | sed -n '1,2p')"
+              if [[ "$first" != $'-A OUTPUT -o lo -j ACCEPT\n-A OUTPUT -j DROP' ]]; then
+                echo "::error::Cannot verify guest $fw OUTPUT isolation"
+                exit 1
+              fi
+              echo "Guest $fw OUTPUT: loopback only, then DROP"
+            done
+          }
+          assert_offline
+          adb unroot
+          timeout 25 adb wait-for-device
+          test "$(adb shell id -u | tr -d '\r')" = 2000
+          adb install "$RUNNER_TEMP/smoke.apk"
+          timeout 60 adb shell am instrument -w org.example.viewercheck/com.blasllavero.bioqra.ViewerCheck | tr -d '\r' | tee "$RUNNER_TEMP/results"
+          grep -F 'result=VIEWER_OK' "$RUNNER_TEMP/results"
+          grep -F 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/results"
+          adb root
+          timeout 25 adb wait-for-device
+          assert_offline
