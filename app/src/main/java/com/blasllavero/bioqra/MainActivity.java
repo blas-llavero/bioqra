@@ -598,7 +598,10 @@ public class MainActivity extends Activity {
         card.addView(modelRow);
         Button open=button("Open challenge");
         open.setContentDescription(open.getText() + " " + position + ": " + title);
-        card.addView(open,new LinearLayout.LayoutParams(-1,dp(42)));
+        // Let long translations and large fonts expand the touch target.
+        open.setSingleLine(false);
+        open.setMinimumHeight(dp(48));
+        card.addView(open,new LinearLayout.LayoutParams(-1,LinearLayout.LayoutParams.WRAP_CONTENT));
         open.setOnClickListener(v->openChallenge(title,url,kind));
     }
 
