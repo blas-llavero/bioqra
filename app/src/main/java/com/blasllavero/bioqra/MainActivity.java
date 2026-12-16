@@ -40,6 +40,28 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
+    private static final int PICK_LOCAL_PDF = 8802;
+
+    private void chooseLocalPdf() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/pdf")
+                .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, PICK_LOCAL_PDF);
+        } catch (android.content.ActivityNotFoundException missing) {
+            new AlertDialog.Builder(this).setMessage(LocalPdfPreview.label(this,
+                    "No hi ha cap selector de fitxers.", "No hay un selector de archivos.",
+                    "No file picker is available.")).setPositiveButton(android.R.string.ok, null).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_LOCAL_PDF || resultCode != RESULT_OK || data == null) return;
+        LocalPdfPreview.show(this, data.getData());
+    }
     private static final int BLUE = Color.rgb(24, 72, 91);
     private static final int GREEN = Color.rgb(18, 121, 94);
     private static final String INDEX = "https://rosalind.info/problems/list-view/";
@@ -214,6 +236,10 @@ public class MainActivity extends Activity {
         Button aiSettingsButton=button("⚙ AI Settings · models & automation");
         root.addView(aiSettingsButton,new LinearLayout.LayoutParams(-1,dp(49)));
         aiSettingsButton.setOnClickListener(v->startActivity(new Intent(this,AiSettingsActivity.class)));
+        Button localPdfButton = button(LocalPdfPreview.label(this, "Obre un PDF local",
+                "Abre un PDF local", "Open a local PDF"));
+        root.addView(localPdfButton, new LinearLayout.LayoutParams(-1, dp(49)));
+        localPdfButton.setOnClickListener(v -> chooseLocalPdf());
         status = text("Loading verified public challenges...", 13, false);
         status.setPadding(0, dp(12), 0, dp(12));
         root.addView(status);
