@@ -164,7 +164,26 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    // Configuration changes only: never put search text into saved state or preferences.
+    private static final class BrowseState {
+        final String query;
+        final int source, availability, page;
+        BrowseState(String query, int source, int availability, int page) {
+            this.query=query; this.source=source; this.availability=availability; this.page=page;
+        }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        if (!"Challenges".equals(section) || search == null || sourcePicker == null
+                || availabilityPicker == null) return null;
+        return new BrowseState(search.getText().toString(), sourcePicker.getSelectedItemPosition(),
+                availabilityPicker.getSelectedItemPosition(), currentPage);
+    }
+
     private void buildUi() {
+        Object previous = getLastNonConfigurationInstance();
+        BrowseState browsing = previous instanceof BrowseState ? (BrowseState) previous : null;
+        if (browsing != null) currentPage = browsing.page;
         ScrollView scroll = new ScrollView(this);
         mainScroll = scroll;
         scroll.setFillViewport(true);
@@ -203,6 +222,7 @@ public class MainActivity extends Activity {
         search.setHint(UiLanguage.tr(this,"Search challenges..."));
         search.setTextSize(16);
         root.addView(search);
+        if (browsing != null) search.setText(browsing.query);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) { currentPage = 0; showItems(); }
@@ -218,9 +238,17 @@ public class MainActivity extends Activity {
         sourcePicker.setAdapter(adapter);
         sourcePicker.setContentDescription(UiLanguage.tr(this,"Filter bioinformatics challenges by source"));
         root.addView(sourcePicker, new LinearLayout.LayoutParams(-1, dp(52)));
+        if (browsing != null && browsing.source >= 0 && browsing.source < displaySources.length)
+            sourcePicker.setSelection(browsing.source);
         sourcePicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            private int lastPosition = sourcePicker.getSelectedItemPosition();
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view,
-                    int position, long id) { currentPage = 0; showItems(); }
+                    int position, long id) {
+                if (position == lastPosition) return;
+                lastPosition = position;
+                currentPage = 0;
+                showItems();
+            }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
         availabilityPicker = new Spinner(this);
@@ -236,9 +264,17 @@ public class MainActivity extends Activity {
         availabilityPicker.setSelection(ResearchCatalog.AVAILABILITY_FILTERS.length-1);
         availabilityPicker.setContentDescription(UiLanguage.tr(this,"Filter by competition availability"));
         root.addView(availabilityPicker, new LinearLayout.LayoutParams(-1, dp(52)));
+        if (browsing != null && browsing.availability >= 0 && browsing.availability < displayAvailability.length)
+            availabilityPicker.setSelection(browsing.availability);
         availabilityPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            private int lastPosition = availabilityPicker.getSelectedItemPosition();
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view,
-                    int position, long id) { currentPage = 0; showItems(); }
+                    int position, long id) {
+                if (position == lastPosition) return;
+                lastPosition = position;
+                currentPage = 0;
+                showItems();
+            }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
         row("Manual Mode", "Automatic Mode",
