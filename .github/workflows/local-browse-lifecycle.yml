@@ -2,7 +2,7 @@ name: Offline local browse lifecycle
 on:
   push:
     branches: ['dot/bioqra-browse-lifecycle-proof']
-    paths: ['.github/workflows/catalog-widgets.yml']
+    paths: ['.github/workflows/local-browse-lifecycle.yml']
 permissions:
   contents: read
 jobs:
