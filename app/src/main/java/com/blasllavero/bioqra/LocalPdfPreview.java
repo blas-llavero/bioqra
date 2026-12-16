@@ -13,7 +13,7 @@ final class LocalPdfPreview {
     private static final int MAX_EDGE = 1400;
 
     static String label(Activity activity, String ca, String es, String en) {
-        String language = activity.getResources().getConfiguration().getLocales().get(0).getLanguage();
+        String language = UiLanguage.language(activity);
         return "ca".equals(language) ? ca : "es".equals(language) ? es : en;
     }
 
