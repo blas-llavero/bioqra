@@ -1,7 +1,7 @@
 name: Offline standalone PDF preview
 on:
   push:
-    branches: ['dot/bioqra-local-pdf-pages']
+    branches: ['dot/bioqra-local-pdf-narrow-check']
     paths: ['.github/workflows/local-pdf-proof.yml']
 permissions:
   contents: read
@@ -79,7 +79,7 @@ jobs:
             try{
              UiAutomation ui=getUiAutomation();
              Host host=(Host)startActivitySync(new Intent(getTargetContext(),Host.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-             File valid=new File(host.getFilesDir(),"valid"), invalid=new File(host.getFilesDir(),"invalid");
+             android.content.res.Configuration config=host.getResources().getConfiguration();if(config.screenWidthDp>325||config.fontScale<1.59f)throw new AssertionError("configuration "+config.screenWidthDp+" "+config.fontScale);File valid=new File(host.getFilesDir(),"valid"), invalid=new File(host.getFilesDir(),"invalid");
              PdfDocument pdf=new PdfDocument();
              try(FileOutputStream stream=new FileOutputStream(valid)){
               PdfDocument.Page p=pdf.startPage(new PdfDocument.PageInfo.Builder(250,250,1).create());
@@ -103,14 +103,14 @@ jobs:
              if(!green)throw new AssertionError("first-page pixels missing");
              check(ui,"Page 1 / 2",false);check(ui,"Next",true);check(ui,"Retry",true);
              check(ui,"Page 2 / 2",false);check(ui,"Previous",true);check(ui,"Page 1 / 2",false);
-             ui.performGlobalAction(1);SystemClock.sleep(300);
+             check(ui,"OK",true);SystemClock.sleep(500);if(has(ui.getRootInActiveWindow(),"Page 1 / 2"))throw new AssertionError("not dismissed");
              runOnMainSync(()->LocalPdfPreview.show(host,Uri.parse("content://org.example.localpdf/invalid")));
              boolean error=false;
              for(int i=0;i<30&&!error;i++){SystemClock.sleep(250);error=has(ui.getRootInActiveWindow(),"Could not open the PDF.");}
              if(!error)throw new AssertionError("no open error");
              if(reads!=5||!Arrays.equals(before,java.nio.file.Files.readAllBytes(valid.toPath()))||
                  !Arrays.equals(new byte[]{37},java.nio.file.Files.readAllBytes(invalid.toPath())))throw new AssertionError("file access changed");
-             out.putString("result","PDF_LOCAL_OK rendered first page, error, failed page transition, retry, return to first page, five read-only requests, bytes unchanged");
+             out.putString("result","PDF_LOCAL_OK narrow 320dp 1.6 visible control nodes and dismissal, rendered first page, error, failed page transition, retry, return to first page, five read-only requests, bytes unchanged");
              finish(-1,out);
             }catch(Throwable t){out.putString("failure",t.toString());finish(0,out);}
            }
@@ -119,7 +119,7 @@ jobs:
              SystemClock.sleep(200);
              AccessibilityNodeInfo root=ui.getRootInActiveWindow();if(root==null)continue;
              for(AccessibilityNodeInfo n:root.findAccessibilityNodeInfosByText(label)){
-              if(label.equals(String.valueOf(n.getText()))&&(!press||(n.isEnabled()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK))))return;
+              android.graphics.Rect rect=new android.graphics.Rect();n.getBoundsInScreen(rect);if(n.isVisibleToUser()&&!rect.isEmpty()&&label.equalsIgnoreCase(String.valueOf(n.getText()))&&(!press||(n.isEnabled()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK))))return;
              }
             }
             throw new AssertionError(label);
@@ -204,6 +204,10 @@ jobs:
           adb unroot
           timeout 25 adb wait-for-device
           test "$(adb shell id -u | tr -d '\r')" = 2000
+          adb shell wm size 720x1440
+          adb shell wm density 360
+          adb shell settings put system font_scale 1.6
+          sleep 3
           adb install "$RUNNER_TEMP/smoke.apk"
           timeout 60 adb shell am instrument -w org.example.widgetcheck/com.blasllavero.bioqra.WidgetCheck | tr -d '\r' | tee "$RUNNER_TEMP/results"
           adb logcat -d -s LocalPdfFixture:I
