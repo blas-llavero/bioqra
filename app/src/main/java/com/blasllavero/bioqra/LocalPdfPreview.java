@@ -32,7 +32,7 @@ final class LocalPdfPreview {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setGravity(android.view.Gravity.CENTER);
         panel.addView(status);
-        panel.addView(view, new LinearLayout.LayoutParams(-1, (int) (activity.getResources().getDisplayMetrics().heightPixels * 0.45f), 1));
+        panel.addView(view, new LinearLayout.LayoutParams(-1, (int) (activity.getResources().getDisplayMetrics().heightPixels * 0.45f)));
         LinearLayout controls = new LinearLayout(activity);
         Button prev = new Button(activity), next = new Button(activity), retry = new Button(activity);
         prev.setText(label(activity, "Anterior", "Anterior", "Previous"));
@@ -45,7 +45,10 @@ final class LocalPdfPreview {
         retry.setAllCaps(false);
         panel.addView(retry);
         panel.addView(controls);
-        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("PDF").setView(panel)
+        // Keep dismissal outside the scroll area, even when large text wraps the error.
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(panel);
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("PDF").setView(scroll)
                 .setPositiveButton(android.R.string.ok, null).create();
         class Pager {
             int current = -1, total, target;
@@ -103,6 +106,7 @@ final class LocalPdfPreview {
                             status.setText(position());
                         }
                         refresh(output == null);
+                        if (output != null) scroll.scrollTo(0, 0);
                     });
                 }, "local-pdf-preview").start();
             }
