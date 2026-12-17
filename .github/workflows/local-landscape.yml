@@ -103,7 +103,7 @@ jobs:
              if(!green)throw new AssertionError("first-page pixels missing");
              check(ui,"Page 1 / 2",false);check(ui,"Next",true);check(ui,"OK",false);check(ui,"Retry",true);
              check(ui,"Page 2 / 2",false);check(ui,"Previous",true);check(ui,"Page 1 / 2",false);
-             check(ui,"OK",true);SystemClock.sleep(500);if(has(ui.getRootInActiveWindow(),"Page 1 / 2"))throw new AssertionError("not dismissed");
+             check(ui,"OK",true);SystemClock.sleep(500);if(has(ui.getRootInActiveWindow(),"Page 1 / 2")||has(ui.getRootInActiveWindow(),"OK"))throw new AssertionError("not dismissed");
              runOnMainSync(()->LocalPdfPreview.show(host,Uri.parse("content://org.example.localpdf/invalid")));
              boolean error=false;
              for(int i=0;i<30&&!error;i++){SystemClock.sleep(250);error=has(ui.getRootInActiveWindow(),"Could not open the PDF.");}
@@ -114,17 +114,17 @@ jobs:
              finish(-1,out);
             }catch(Throwable t){out.putString("failure",t.toString());finish(0,out);}
            }
-           static boolean scroll(AccessibilityNodeInfo n){ if(n==null)return false;if(n.isScrollable()&&n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))return true;for(int i=0;i<n.getChildCount();i++)if(scroll(n.getChild(i)))return true;return false;}
-           static void check(UiAutomation ui,String label,boolean press){
+           static boolean scroll(AccessibilityNodeInfo n,boolean back){ if(n==null)return false;if(n.isScrollable()&&n.performAction(back?AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD:AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))return true;for(int i=0;i<n.getChildCount();i++)if(scroll(n.getChild(i),back))return true;return false;}
+           static void check(UiAutomation ui,String label,boolean press){android.util.Log.i("LocalPdfFixture","check reads="+reads+" label="+label);
             for(int i=0;i<30;i++){
              SystemClock.sleep(200);
              AccessibilityNodeInfo root=ui.getRootInActiveWindow();if(root==null)continue;
              for(AccessibilityNodeInfo n:root.findAccessibilityNodeInfosByText(label)){
               android.graphics.Rect rect=new android.graphics.Rect();n.getBoundsInScreen(rect);if(n.isVisibleToUser()&&!rect.isEmpty()&&label.equalsIgnoreCase(String.valueOf(n.getText()))&&(!press||(n.isEnabled()&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK))))return;
              }
-             if(i%3==2&&press)scroll(root);
+             if(i%3==2&&!"OK".equals(label)){boolean back=label.startsWith("Page");boolean moved=scroll(root,back);android.util.Log.i("LocalPdfFixture","reads="+reads+" seek="+label+" back="+back+" moved="+moved);}
             }
-            throw new AssertionError(label);
+            throw new AssertionError("reads="+reads+" seek="+label);
            }
            static boolean has(AccessibilityNodeInfo n,String s){
             if(n==null)return false;if(s.contentEquals(n.getText()==null?"":n.getText()))return true;
